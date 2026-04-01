@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Velocity Pong</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #151c33;
+      --text: #eef2ff;
+      --muted: #9aa6d1;
+      --border: #2b3764;
+      --accent: #7dd3fc;
+      --player: #7dd3fc;
+      --cpu: #fbbf24;
+      --ball: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at top, #172042 0%, var(--bg) 55%), var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+
+    .app {
+      width: 900px;
+      height: 900px;
+      display: grid;
+      grid-template-columns: 560px 1fr;
+      gap: 14px;
+    }
+
+    .panel, .card {
+      background: rgba(21, 28, 51, 0.96);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 18px 48px rgba(0,0,0,0.28);
+    }
+
+    .panel {
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sidebar {
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .card {
+      padding: 14px;
+      overflow: hidden;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+
+    .sub, .note {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.4;
+    }
+
+    .stats {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .stat {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.04);
+      font-size: 0.94rem;
+    }
+
+    .stat strong:last-child { color: var(--accent); }
+
+    .buttons {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      background: var(--accent);
+      color: #06111b;
+    }
+
+    button.secondary {
+      background: #334155;
+      color: white;
+    }
+
+    .controls {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .kbd {
+      display: inline-block;
+      min-width: 46px;
+      text-align: center;
+      padding: 2px 8px;
+      border-radius: 8px;
+      background: #111827;
+      border: 1px solid rgba(255,255,255,0.08);
+      font-weight: 800;
+      color: white;
+      margin-right: 6px;
+    }
+
+    canvas {
+      width: 520px;
+      height: 820px;
+      border-radius: 14px;
+      display: block;
+      outline: none;
+      background: linear-gradient(180deg, #0d1428 0%, #0a1020 100%);
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    @media (max-width: 900px) {
+      body { place-items: start center; overflow: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="panel">
+      <canvas id="game" width="520" height="820" tabindex="0" aria-label="Pong game"></canvas>
+    </div>
+
+    <div class="sidebar">
+      <div class="card">
+        <h1>Velocity Pong</h1>
+        <div class="sub">Rebuilt from scratch. The ball speeds up only when it hits your paddle, and the CPU is capped at 90% of your paddle speed.</div>
+        <div class="stats">
+          <div class="stat"><strong>Your Score</strong><strong id="playerScore">0</strong></div>
+          <div class="stat"><strong>CPU Score</strong><strong id="cpuScore">0</strong></div>
+          <div class="stat"><strong>Player Returns</strong><strong id="returns">0</strong></div>
+          <div class="stat"><strong>Speed Level</strong><strong id="speedLevel">1</strong></div>
+          <div class="stat"><strong>Status</strong><strong id="status">Ready</strong></div>
+        </div>
+        <div class="buttons">
+          <button id="startBtn">Start / Restart</button>
+          <button id="pauseBtn" class="secondary">Pause</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h1>Controls</h1>
+        <div class="controls">
+          <div><span class="kbd">W / S</span> Move paddle</div>
+          <div><span class="kbd">↑ / ↓</span> Move paddle</div>
+          <div><span class="kbd">Space</span> Serve ball</div>
+          <div><span class="kbd">Esc</span> Pause</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h1>Rules</h1>
+        <div class="note">
+          The speed increases only when the ball hits your paddle. The return counter goes up on each successful player return. First to 7 points wins.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const playerScoreEl = document.getElementById('playerScore');
+    const cpuScoreEl = document.getElementById('cpuScore');
+    const returnsEl = document.getElementById('returns');
+    const speedLevelEl = document.getElementById('speedLevel');
+    const statusEl = document.getElementById('status');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+
+    const WIDTH = canvas.width;
+    const HEIGHT = canvas.height;
+    const PADDLE_W = 14;
+    const PADDLE_H = 118;
+    const BALL_SIZE = 14;
+    const WALL_PAD = 18;
+    const BASE_SPEED = 5.0;
+    const SPEED_STEP = 0.45;
+    const PLAYER_SPEED = 7.2;
+    const CPU_SPEED_FACTOR = 0.9;
+    const MAX_SCORE = 7;
+    const MAX_SUBSTEPS = 20;
+
+    const keys = { up: false, down: false };
+
+    let player;
+    let cpu;
+    let ball;
+    let playerScore;
+    let cpuScore;
+    let playerReturns;
+    let speedLevel;
+    let gameStarted;
+    let paused;
+    let gameOver;
+    let awaitingServe;
+    let winner;
+    let animationId;
+    let lastTime;
+
+    function initPaddles() {
+      player = {
+        x: 26,
+        y: HEIGHT / 2 - PADDLE_H / 2,
+        speed: PLAYER_SPEED
+      };
+
+      cpu = {
+        x: WIDTH - 26 - PADDLE_W,
+        y: HEIGHT / 2 - PADDLE_H / 2,
+        speed: PLAYER_SPEED * CPU_SPEED_FACTOR
+      };
+    }
+
+    function initBall(direction = 1) {
+      const angle = (Math.random() * 0.8) - 0.4;
+      const speed = BASE_SPEED;
+      ball = {
+        x: WIDTH / 2 - BALL_SIZE / 2,
+        y: HEIGHT / 2 - BALL_SIZE / 2,
+        vx: Math.cos(angle) * speed * direction,
+        vy: Math.sin(angle) * speed,
+        speed
+      };
+    }
+
+    function updateHud() {
+      playerScoreEl.textContent = String(playerScore);
+      cpuScoreEl.textContent = String(cpuScore);
+      returnsEl.textContent = String(playerReturns);
+      speedLevelEl.textContent = String(speedLevel);
+
+      if (gameOver) statusEl.textContent = winner;
+      else if (paused) statusEl.textContent = 'Paused';
+      else if (!gameStarted) statusEl.textContent = 'Ready';
+      else if (awaitingServe) statusEl.textContent = 'Press Space';
+      else statusEl.textContent = 'Playing';
+    }
+
+    function resetRound(direction = 1) {
+      playerReturns = 0;
+      speedLevel = 1;
+      awaitingServe = true;
+      initBall(direction);
+      updateHud();
+    }
+
+    function resetGame() {
+      initPaddles();
+      playerScore = 0;
+      cpuScore = 0;
+      playerReturns = 0;
+      speedLevel = 1;
+      gameStarted = false;
+      paused = false;
+      gameOver = false;
+      awaitingServe = true;
+      winner = '';
+      lastTime = 0;
+      initBall(Math.random() > 0.5 ? 1 : -1);
+      updateHud();
+      draw();
+      canvas.focus();
+    }
+
+    function startGame() {
+      initPaddles();
+      playerScore = 0;
+      cpuScore = 0;
+      playerReturns = 0;
+      speedLevel = 1;
+      gameStarted = true;
+      paused = false;
+      gameOver = false;
+      awaitingServe = true;
+      winner = '';
+      lastTime = 0;
+      initBall(Math.random() > 0.5 ? 1 : -1);
+      updateHud();
+      cancelAnimationFrame(animationId);
+      animationId = requestAnimationFrame(loop);
+      canvas.focus();
+    }
+
+    function serveBall() {
+      if (!gameStarted || paused || gameOver) return;
+      awaitingServe = false;
+      updateHud();
+    }
+
+    function scorePoint(playerWon) {
+      if (playerWon) playerScore += 1;
+      else cpuScore += 1;
+
+      if (playerScore >= MAX_SCORE || cpuScore >= MAX_SCORE) {
+        gameOver = true;
+        winner = playerScore > cpuScore ? 'You Win' : 'CPU Wins';
+        updateHud();
+        cancelAnimationFrame(animationId);
+        draw();
+        return;
+      }
+
+      resetRound(playerWon ? -1 : 1);
+    }
+
+    function increaseSpeedOnPlayerHit() {
+      playerReturns += 1;
+      speedLevel += 1;
+      const nextSpeed = BASE_SPEED + (speedLevel - 1) * SPEED_STEP;
+      const angle = Math.atan2(ball.vy, ball.vx);
+      const dir = Math.sign(ball.vx || 1);
+      ball.speed = nextSpeed;
+      ball.vx = Math.cos(angle) * nextSpeed * dir;
+      ball.vy = Math.sin(angle) * nextSpeed;
+    }
+
+    function movePaddles(dt) {
+      if (keys.up) player.y -= player.speed * dt;
+      if (keys.down) player.y += player.speed * dt;
+      player.y = Math.max(WALL_PAD, Math.min(HEIGHT - WALL_PAD - PADDLE_H, player.y));
+
+      cpu.speed = player.speed * CPU_SPEED_FACTOR;
+      const targetY = ball.y + BALL_SIZE / 2 - PADDLE_H / 2;
+      const cpuMove = cpu.speed * dt;
+      if (cpu.y < targetY - 8) cpu.y += cpuMove;
+      else if (cpu.y > targetY + 8) cpu.y -= cpuMove;
+      cpu.y = Math.max(WALL_PAD, Math.min(HEIGHT - WALL_PAD - PADDLE_H, cpu.y));
+    }
+
+    function reflectOffPaddle(paddle, isPlayer) {
+      const paddleCenter = paddle.y + PADDLE_H / 2;
+      const ballCenter = ball.y + BALL_SIZE / 2;
+      const offset = (ballCenter - paddleCenter) / (PADDLE_H / 2);
+      const clamped = Math.max(-1, Math.min(1, offset));
+      const newVy = clamped * Math.max(2.0, ball.speed * 0.72);
+      const newVxMag = Math.sqrt(Math.max(1, ball.speed * ball.speed - newVy * newVy));
+
+      ball.vx = isPlayer ? newVxMag : -newVxMag;
+      ball.vy = newVy;
+
+      if (isPlayer) increaseSpeedOnPlayerHit();
+    }
+
+    function updateBall(deltaMs) {
+      if (awaitingServe) return;
+
+      const totalMove = Math.max(Math.abs(ball.vx), Math.abs(ball.vy)) * (deltaMs / 16.6667);
+      const substeps = Math.max(1, Math.min(MAX_SUBSTEPS, Math.ceil(totalMove / 3)));
+      const stepScale = (deltaMs / 16.6667) / substeps;
+
+      for (let i = 0; i < substeps; i++) {
+        const prevLeft = ball.x;
+        const prevRight = ball.x + BALL_SIZE;
+
+        ball.x += ball.vx * stepScale;
+        ball.y += ball.vy * stepScale;
+
+        if (ball.y <= WALL_PAD) {
+          ball.y = WALL_PAD;
+          ball.vy = Math.abs(ball.vy);
+        }
+        if (ball.y + BALL_SIZE >= HEIGHT - WALL_PAD) {
+          ball.y = HEIGHT - WALL_PAD - BALL_SIZE;
+          ball.vy = -Math.abs(ball.vy);
+        }
+
+        const ballCenterY = ball.y + BALL_SIZE / 2;
+        const playerFace = player.x + PADDLE_W;
+        const cpuFace = cpu.x;
+
+        const crossedPlayerFace = prevLeft >= playerFace && ball.x <= playerFace;
+        const withinPlayerY = ballCenterY >= player.y && ballCenterY <= player.y + PADDLE_H;
+        if (ball.vx < 0 && crossedPlayerFace && withinPlayerY) {
+          ball.x = playerFace;
+          reflectOffPaddle(player, true);
+          continue;
+        }
+
+        const nextRight = ball.x + BALL_SIZE;
+        const crossedCpuFace = prevRight <= cpuFace && nextRight >= cpuFace;
+        const withinCpuY = ballCenterY >= cpu.y && ballCenterY <= cpu.y + PADDLE_H;
+        if (ball.vx > 0 && crossedCpuFace && withinCpuY) {
+          ball.x = cpuFace - BALL_SIZE;
+          reflectOffPaddle(cpu, false);
+          continue;
+        }
+
+        if (ball.x + BALL_SIZE < 0) {
+          scorePoint(false);
+          return;
+        }
+        if (ball.x > WIDTH) {
+          scorePoint(true);
+          return;
+        }
+      }
+    }
+
+    function update(deltaMs) {
+      const dt = deltaMs / 16.6667;
+      movePaddles(dt);
+      updateBall(deltaMs);
+      updateHud();
+    }
+
+    function drawCourt() {
+      ctx.clearRect(0, 0, WIDTH, HEIGHT);
+      ctx.fillStyle = '#0a1020';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 12]);
+      ctx.beginPath();
+      ctx.moveTo(WIDTH / 2, WALL_PAD);
+      ctx.lineTo(WIDTH / 2, HEIGHT - WALL_PAD);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.strokeRect(WALL_PAD, WALL_PAD, WIDTH - WALL_PAD * 2, HEIGHT - WALL_PAD * 2);
+    }
+
+    function drawPaddles() {
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--player');
+      ctx.fillRect(player.x, player.y, PADDLE_W, PADDLE_H);
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--cpu');
+      ctx.fillRect(cpu.x, cpu.y, PADDLE_W, PADDLE_H);
+    }
+
+    function drawBall() {
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ball');
+      ctx.fillRect(ball.x, ball.y, BALL_SIZE, BALL_SIZE);
+    }
+
+    function drawScoreBanner() {
+      ctx.fillStyle = 'rgba(21,28,51,0.78)';
+      ctx.fillRect(18, 18, WIDTH - 36, 54);
+      ctx.fillStyle = '#eef2ff';
+      ctx.font = 'bold 28px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${playerScore}   :   ${cpuScore}`, WIDTH / 2, 54);
+    }
+
+    function drawOverlay(title, subtitle) {
+      ctx.fillStyle = 'rgba(0,0,0,0.46)';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 38px Inter, sans-serif';
+      ctx.fillText(title, WIDTH / 2, HEIGHT / 2 - 20);
+      ctx.font = '20px Inter, sans-serif';
+      ctx.fillText(subtitle, WIDTH / 2, HEIGHT / 2 + 24);
+    }
+
+    function draw() {
+      drawCourt();
+      drawPaddles();
+      drawBall();
+      drawScoreBanner();
+
+      if (!gameStarted) drawOverlay('Press Start', 'Use W/S or Arrow Keys to move');
+      else if (paused) drawOverlay('Paused', 'Press Esc or Pause to continue');
+      else if (gameOver) drawOverlay(winner, 'Press Start / Restart to play again');
+      else if (awaitingServe) drawOverlay('Press Space', 'Speed rises only on your paddle hits');
+    }
+
+    function loop(timestamp) {
+      if (!gameStarted || paused || gameOver) return;
+      if (!lastTime) lastTime = timestamp;
+      const delta = timestamp - lastTime;
+      lastTime = timestamp;
+      update(delta);
+      draw();
+      animationId = requestAnimationFrame(loop);
+    }
+
+    function togglePause() {
+      if (!gameStarted || gameOver) return;
+      paused = !paused;
+      lastTime = 0;
+      updateHud();
+      if (!paused) {
+        cancelAnimationFrame(animationId);
+        animationId = requestAnimationFrame(loop);
+      } else {
+        cancelAnimationFrame(animationId);
+        draw();
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        keys.up = true;
+      }
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        keys.down = true;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        togglePause();
+      }
+      if (e.key === ' ' && awaitingServe) {
+        e.preventDefault();
+        serveBall();
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = false;
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = false;
+    });
+
+    canvas.addEventListener('click', () => canvas.focus());
+    startBtn.addEventListener('click', startGame);
+    pauseBtn.addEventListener('click', togglePause);
+
+    resetGame();
+  </script>
+</body>
+</html>
